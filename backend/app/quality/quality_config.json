@@ -1,0 +1,12 @@
+{
+  "weights": {
+    "completeness": 0.35,
+    "uniqueness": 0.20,
+    "validity": 0.25,
+    "consistency": 0.20
+  },
+  "thresholds": {
+    "iqr_multiplier": 1.5,
+    "zscore_cutoff": 3.0
+  }
+}
