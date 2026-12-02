@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Pencil, Upload, X } from "lucide-react";
+import { DataQualityTab } from "@/components/DataQualityTab";
 import { Navbar } from "@/components/Navbar";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +39,9 @@ function DatasetDetailContent() {
   const [detail, setDetail] = useState<DatasetDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Tabs
+  const [activeTab, setActiveTab] = useState<"preview" | "quality">("preview");
 
   // Version upload
   const versionInputRef = useRef<HTMLInputElement | null>(null);
@@ -220,7 +224,37 @@ function DatasetDetailContent() {
           </Card>
         ) : detail ? (
           <>
-            {/* Metadata Summary */}
+            {/* Tab Switcher */}
+            <div className="flex border-b border-slate-200 gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveTab("preview")}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                  activeTab === "preview"
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                Preview &amp; Schema
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("quality")}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                  activeTab === "quality"
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                Data Quality
+              </button>
+            </div>
+
+            {activeTab === "quality" ? (
+              <DataQualityTab datasetId={datasetId} />
+            ) : (
+              <>
+                {/* Metadata Summary */}
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               <Card>
                 <CardHeader className="pb-2">
@@ -384,6 +418,8 @@ function DatasetDetailContent() {
                 </Card>
               </div>
             </div>
+              </>
+            )}
           </>
         ) : null}
       </main>

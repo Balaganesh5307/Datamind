@@ -34,6 +34,60 @@ export interface DatasetDetailResponse {
   preview_rows: Record<string, string | number | boolean | null>[];
 }
 
+export interface QualityMetricDetail {
+  score: number;
+  weight: number;
+  formula: string;
+  details: string;
+}
+
+export interface ColumnProfile {
+  name: string;
+  dtype: string;
+  inferred_type: string;
+  unique_count: number;
+  missing_count: number;
+  min: number | null;
+  max: number | null;
+  mean: number | null;
+  median: number | null;
+}
+
+export interface QualityIssue {
+  issue_type: string;
+  column: string | null;
+  count: number;
+  example_rows: number[];
+  details: string;
+}
+
+export interface QualityReport {
+  id: string;
+  dataset_version_id: string;
+  overall_score: number;
+  metrics_json: {
+    metrics: Record<string, QualityMetricDetail>;
+    profile: {
+      row_count: number;
+      column_count: number;
+      duplicate_row_count: number;
+      columns: ColumnProfile[];
+    };
+  };
+  issues_json: QualityIssue[];
+  config_json: {
+    weights: Record<string, number>;
+    thresholds: Record<string, number>;
+  };
+  created_at: string;
+}
+
+export interface QualityReportResponse {
+  dataset: DatasetItem;
+  version: DatasetVersion;
+  report: QualityReport;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -140,4 +194,25 @@ export async function deleteDataset(datasetId: string): Promise<void> {
     headers: { Authorization: `Bearer ${token}` },
   });
   await handleResponse<{ deleted: boolean }>(res);
+}
+
+export async function getDatasetQuality(
+  datasetId: string
+): Promise<QualityReportResponse> {
+  const token = await getAccessToken();
+  const res = await fetch(`${API_URL}/datasets/${datasetId}/quality`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return handleResponse<QualityReportResponse>(res);
+}
+
+export async function recomputeDatasetQuality(
+  datasetId: string
+): Promise<QualityReportResponse> {
+  const token = await getAccessToken();
+  const res = await fetch(`${API_URL}/datasets/${datasetId}/quality/recompute`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return handleResponse<QualityReportResponse>(res);
 }
