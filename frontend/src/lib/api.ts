@@ -109,6 +109,20 @@ async function getAccessToken(): Promise<string> {
   return session.access_token;
 }
 
+async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch (err) {
+    if (err instanceof TypeError) {
+      throw new ApiError(
+        `Cannot reach backend API at ${API_URL}. Make sure the FastAPI server is running on port 8000.`,
+        0
+      );
+    }
+    throw err;
+  }
+}
+
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let message = `Request failed with status ${res.status}.`;
@@ -129,7 +143,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
 export async function listDatasets(): Promise<DatasetItem[]> {
   const token = await getAccessToken();
-  const res = await fetch(`${API_URL}/datasets`, {
+  const res = await apiFetch(`${API_URL}/datasets`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   const data = await handleResponse<{ datasets: DatasetItem[] }>(res);
@@ -150,7 +164,7 @@ export async function uploadDataset(
     formData.append("dataset_id", options.datasetId);
   }
 
-  const res = await fetch(`${API_URL}/datasets`, {
+  const res = await apiFetch(`${API_URL}/datasets`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
     body: formData,
@@ -164,7 +178,7 @@ export async function getDatasetDetail(
 ): Promise<DatasetDetailResponse> {
   const token = await getAccessToken();
   const query = versionNo !== undefined ? `?version_no=${versionNo}` : "";
-  const res = await fetch(`${API_URL}/datasets/${datasetId}${query}`, {
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}${query}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   return handleResponse<DatasetDetailResponse>(res);
@@ -175,7 +189,7 @@ export async function renameDataset(
   name: string
 ): Promise<DatasetItem> {
   const token = await getAccessToken();
-  const res = await fetch(`${API_URL}/datasets/${datasetId}`, {
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}`, {
     method: "PATCH",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -189,7 +203,7 @@ export async function renameDataset(
 
 export async function deleteDataset(datasetId: string): Promise<void> {
   const token = await getAccessToken();
-  const res = await fetch(`${API_URL}/datasets/${datasetId}`, {
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -200,7 +214,7 @@ export async function getDatasetQuality(
   datasetId: string
 ): Promise<QualityReportResponse> {
   const token = await getAccessToken();
-  const res = await fetch(`${API_URL}/datasets/${datasetId}/quality`, {
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/quality`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   return handleResponse<QualityReportResponse>(res);
@@ -210,7 +224,7 @@ export async function recomputeDatasetQuality(
   datasetId: string
 ): Promise<QualityReportResponse> {
   const token = await getAccessToken();
-  const res = await fetch(`${API_URL}/datasets/${datasetId}/quality/recompute`, {
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/quality/recompute`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}` },
   });

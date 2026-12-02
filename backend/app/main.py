@@ -1,5 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.routers.datasets import router as datasets_router
@@ -23,6 +24,14 @@ app.add_middleware(
 
 app.include_router(datasets_router)
 app.include_router(quality_router)
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Server error: {exc}"},
+    )
 
 
 @app.get("/health")
