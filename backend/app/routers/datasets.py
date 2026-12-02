@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.auth import AuthenticatedUser, get_current_user
 from app.config import Settings, get_settings
+from app.quality.scorer import compute_quality_report
 from app.supabase_client import get_user_supabase_client
 from app.validation import (
     extract_preview_rows,
@@ -157,6 +158,18 @@ async def upload_dataset(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to save dataset version metadata: {exc}",
         ) from exc
+
+    # Automatically compute and store the Phase 2 quality report on upload
+    report_data = compute_quality_report(parsed.dataframe.copy())
+    supabase.table("quality_reports").insert(
+        {
+            "dataset_version_id": version_row["id"],
+            "overall_score": report_data["overall_score"],
+            "metrics_json": report_data["metrics_json"],
+            "issues_json": report_data["issues_json"],
+            "config_json": report_data["config_json"],
+        }
+    ).execute()
 
     return {
         "dataset": dataset_row,
