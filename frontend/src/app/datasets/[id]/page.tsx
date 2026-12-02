@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Pencil, Upload, X } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Alert } from "@/components/ui/alert";
@@ -31,7 +31,7 @@ import {
   type DatasetDetailResponse,
 } from "@/lib/api";
 
-export default function DatasetDetailPage() {
+function DatasetDetailContent() {
   const params = useParams<{ id: string }>();
   const datasetId = params.id;
 
@@ -388,5 +388,19 @@ export default function DatasetDetailPage() {
         ) : null}
       </main>
     </div>
+  );
+}
+
+export default function DatasetDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">
+          Loading dataset...
+        </div>
+      }
+    >
+      <DatasetDetailContent />
+    </Suspense>
   );
 }
