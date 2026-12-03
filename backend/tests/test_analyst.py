@@ -84,6 +84,7 @@ def test_service_happy_path():
         responses=[
             "```sql\nSELECT region, SUM(sales) AS total_sales FROM ds_test GROUP BY region ORDER BY total_sales DESC\n```",
             "South had total sales of 250 and North had 100.",
+            '{"supported": true, "operation": "sum", "column": "sales", "group_by": "region"}',
         ]
     )
     res = run_analysis_question(
@@ -99,7 +100,7 @@ def test_service_happy_path():
     assert res["result_json"]["row_count"] == 2
     assert res["result_json"]["chart"]["type"] == "bar"
     assert "250" in res["answer_text"]
-    assert len(fake.calls) == 2
+    assert len(fake.calls) == 3
 
 
 def test_service_retry_path_recovers_after_error():
@@ -109,6 +110,7 @@ def test_service_retry_path_recovers_after_error():
             "SELECT SUM(nonexistent_col) FROM ds_test",  # Fails execution
             "SELECT SUM(sales) AS total_sales FROM ds_test",  # Succeeds on 3rd attempt
             "The total sales across all regions is 350.",
+            '{"supported": true, "operation": "sum", "column": "sales"}',
         ]
     )
     res = run_analysis_question(
@@ -124,7 +126,7 @@ def test_service_retry_path_recovers_after_error():
     assert res["error"] is None
     assert res["result_json"]["rows"] == [{"total_sales": 350}]
     assert "350" in res["answer_text"]
-    assert len(fake.calls) == 4
+    assert len(fake.calls) == 5
 
 
 def test_service_failure_path_after_max_retries():
