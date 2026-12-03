@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, History, Pencil, Sparkles, Upload, X } from "lucide-react";
+import { BusinessContextTab } from "@/components/BusinessContextTab";
 import { DataQualityTab } from "@/components/DataQualityTab";
 import { Navbar } from "@/components/Navbar";
 import { Alert } from "@/components/ui/alert";
@@ -41,7 +42,7 @@ function DatasetDetailContent() {
   const [error, setError] = useState<string | null>(null);
 
   // Tabs
-  const [activeTab, setActiveTab] = useState<"preview" | "quality">("preview");
+  const [activeTab, setActiveTab] = useState<"preview" | "quality" | "context">("preview");
 
   // Version upload
   const versionInputRef = useRef<HTMLInputElement | null>(null);
@@ -260,10 +261,26 @@ function DatasetDetailContent() {
               >
                 Data Quality
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("context")}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer ${
+                  activeTab === "context"
+                    ? "border-slate-900 text-slate-900"
+                    : "border-transparent text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                Business Context
+              </button>
             </div>
 
             {activeTab === "quality" ? (
               <DataQualityTab datasetId={datasetId} />
+            ) : activeTab === "context" ? (
+              <BusinessContextTab
+                datasetId={datasetId}
+                schema={detail.selected_version.schema_json}
+              />
             ) : (
               <>
                 {/* Metadata Summary */}

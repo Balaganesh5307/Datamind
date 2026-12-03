@@ -145,6 +145,30 @@ export interface ConversationItem {
   created_at: string;
 }
 
+export interface MetricFilterItem {
+  column: string;
+  op: "eq" | "neq" | "in" | "gt" | "lt" | "between";
+  value: string | number | (string | number)[];
+}
+
+export interface MetricDefinitionJson {
+  aggregation: "sum" | "count" | "count_distinct" | "avg" | "min" | "max";
+  column: string | null;
+  filters: MetricFilterItem[];
+  date_column: string | null;
+}
+
+export interface MetricDefinition {
+  id: string;
+  user_id: string;
+  dataset_id: string;
+  name: string;
+  description: string;
+  definition_json: MetricDefinitionJson;
+  created_at: string;
+  updated_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -353,4 +377,68 @@ export async function getRunDetail(runId: string): Promise<{
     headers: { Authorization: `Bearer ${token}` },
   });
   return handleResponse(res);
+}
+
+export async function listMetrics(datasetId: string): Promise<MetricDefinition[]> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/metrics`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await handleResponse<{ metrics: MetricDefinition[] }>(res);
+  return data.metrics;
+}
+
+export async function createMetric(
+  datasetId: string,
+  payload: {
+    name: string;
+    description: string;
+    definition_json: MetricDefinitionJson;
+  }
+): Promise<MetricDefinition> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/metrics`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await handleResponse<{ metric: MetricDefinition }>(res);
+  return data.metric;
+}
+
+export async function updateMetric(
+  datasetId: string,
+  metricId: string,
+  payload: {
+    name?: string;
+    description?: string;
+    definition_json?: MetricDefinitionJson;
+  }
+): Promise<MetricDefinition> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/metrics/${metricId}`, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await handleResponse<{ metric: MetricDefinition }>(res);
+  return data.metric;
+}
+
+export async function deleteMetric(
+  datasetId: string,
+  metricId: string
+): Promise<void> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/metrics/${metricId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  await handleResponse<{ deleted: boolean }>(res);
 }
