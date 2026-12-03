@@ -49,6 +49,7 @@ def load_questions(questions_path: Path) -> list[dict[str, Any]]:
                 "expected_type": exp_type,
                 "expected_value": exp_val,
                 "expected_rows": exp_rows,
+                "expected_column": item.get("expected_column"),
             }
         )
 

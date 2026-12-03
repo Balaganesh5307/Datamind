@@ -16,6 +16,7 @@ def compute_experiment_a(runs: list[dict[str, Any]]) -> dict[str, Any]:
 
     by_cat: dict[str, dict[str, Any]] = {}
     by_question: dict[Any, list[bool]] = defaultdict(list)
+    ambiguous_runs: list[dict[str, Any]] = []
 
     for r in runs:
         cat = r.get("category", "unknown")
@@ -25,6 +26,15 @@ def compute_experiment_a(runs: list[dict[str, Any]]) -> dict[str, Any]:
         bucket["total_runs"] += 1
         if r.get("result_correct"):
             bucket["result_correct"] += 1
+        if r.get("result_ambiguous"):
+            ambiguous_runs.append(
+                {
+                    "question_id": r["question_id"],
+                    "run_index": r["run_index"],
+                    "question": r["question"],
+                    "judge_reason": r.get("judge_reason"),
+                }
+            )
         by_question[r["question_id"]].append(bool(r.get("result_correct")))
 
     for b in by_cat.values():
@@ -51,6 +61,8 @@ def compute_experiment_a(runs: list[dict[str, Any]]) -> dict[str, Any]:
         "consistent_questions": consistent_count,
         "inconsistent_questions_count": len(inconsistent_questions),
         "inconsistent_questions": inconsistent_questions,
+        "ambiguous_runs_count": len(ambiguous_runs),
+        "ambiguous_runs": ambiguous_runs,
     }
 
 
@@ -120,7 +132,7 @@ def compute_experiment_b(
                     try:
                         spec = AnalysisSpec.model_validate(spec_dict)
                         p_rows = execute_spec_with_pandas(df, spec)
-                        p_ok, _ = judge_result(r, {"rows": p_rows})
+                        p_ok, _, _ = judge_result(r, {"rows": p_rows})
                         pandas_right = p_ok
                     except (RecomputationError, Exception):
                         pandas_right = False

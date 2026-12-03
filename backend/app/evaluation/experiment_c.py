@@ -238,6 +238,7 @@ def run_experiment_c(
                     "run_index": run_idx,
                     "mutation_type": m_type,
                     "verification_status": v_status,
+                    "crashed": False,
                     "detected": v_status == "failed",
                 }
             )
@@ -257,6 +258,7 @@ def run_experiment_c(
                     "run_index": run_idx,
                     "mutation_type": m_type,
                     "verification_status": v_status,
+                    "crashed": False,
                     "detected": v_status == "failed",
                 }
             )
@@ -278,10 +280,12 @@ def run_experiment_c(
                     sql=mut_sql,
                 )
                 v_status = _verify_mutated(orig_ans, exec_res.rows, df, spec_dict)
+                crashed = False
                 detected = v_status == "failed"
             except (QueryExecutionError, QueryTimeoutError):
-                v_status = "execution_error"
-                detected = True
+                v_status = "crashed (not verified)"
+                crashed = True
+                detected = False
 
             records.append(
                 {
@@ -290,6 +294,7 @@ def run_experiment_c(
                     "run_index": run_idx,
                     "mutation_type": m_type,
                     "verification_status": v_status,
+                    "crashed": crashed,
                     "detected": detected,
                 }
             )
@@ -297,34 +302,53 @@ def run_experiment_c(
     by_mutation: dict[str, dict[str, Any]] = {}
     by_category: dict[str, dict[str, Any]] = {}
     undetected: list[dict[str, Any]] = []
+    crashed_list: list[dict[str, Any]] = []
 
     for rec in records:
         mt = rec["mutation_type"]
-        mb = by_mutation.setdefault(mt, {"mutation_type": mt, "total": 0, "detected": 0, "detection_rate": 0.0})
+        mb = by_mutation.setdefault(
+            mt,
+            {"mutation_type": mt, "total": 0, "executed": 0, "crashed": 0, "detected": 0, "detection_rate": 0.0},
+        )
         mb["total"] += 1
-        if rec["detected"]:
-            mb["detected"] += 1
-        else:
-            undetected.append(rec)
 
         cat = rec["category"]
-        cb = by_category.setdefault(cat, {"category": cat, "total": 0, "detected": 0, "detection_rate": 0.0})
+        cb = by_category.setdefault(
+            cat,
+            {"category": cat, "total": 0, "executed": 0, "crashed": 0, "detected": 0, "detection_rate": 0.0},
+        )
         cb["total"] += 1
-        if rec["detected"]:
-            cb["detected"] += 1
+
+        if rec["crashed"]:
+            mb["crashed"] += 1
+            cb["crashed"] += 1
+            crashed_list.append(rec)
+        else:
+            mb["executed"] += 1
+            cb["executed"] += 1
+            if rec["detected"]:
+                mb["detected"] += 1
+                cb["detected"] += 1
+            else:
+                undetected.append(rec)
 
     for b in list(by_mutation.values()) + list(by_category.values()):
-        b["detection_rate"] = round(b["detected"] / b["total"], 4) if b["total"] else 0.0
+        b["detection_rate"] = round(b["detected"] / b["executed"], 4) if b["executed"] else 0.0
 
     total = len(records)
-    detected_total = sum(1 for r in records if r["detected"])
+    crashed_total = len(crashed_list)
+    executed_total = total - crashed_total
+    detected_total = sum(1 for r in records if not r["crashed"] and r["detected"])
     return {
         "clean_runs_tested": len(clean_runs),
         "total_mutations": total,
+        "executed_total": executed_total,
+        "crashed_total": crashed_total,
         "detected_total": detected_total,
-        "overall_detection_rate": round(detected_total / total, 4) if total else 0.0,
+        "overall_detection_rate": round(detected_total / executed_total, 4) if executed_total else 0.0,
         "by_mutation_type": sorted(by_mutation.values(), key=lambda x: x["mutation_type"]),
         "by_category": sorted(by_category.values(), key=lambda x: x["category"]),
         "undetected_mutations": undetected,
+        "crashed_mutations": crashed_list,
         "records": records,
     }

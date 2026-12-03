@@ -14,10 +14,12 @@ from app.evaluation.experiment_c import (
     mutate_sql_change_groupby_col,
     mutate_sql_drop_where,
     mutate_sql_swap_agg,
+    run_experiment_c,
 )
 from app.evaluation.experiments_ab import compute_experiment_a, compute_experiment_b
 from app.evaluation.judge import judge_answer_text, judge_result
 from app.evaluation.loader import load_questions
+from app.validation import parse_stored_bytes
 
 
 # --- Loader ---
@@ -52,18 +54,35 @@ def test_loader_accepts_scalar_and_rows(tmp_path: Path):
 # --- Correctness Judge ---
 
 
-def test_judge_scalar_equal_within_and_outside_tolerance():
+def test_judge_scalar_exact_and_expected_column_and_ambiguous():
     q = {"expected_type": "scalar", "expected_value": 1000.0, "expected_rows": None, "category": "total"}
-    ok_eq, _ = judge_result(q, {"rows": [{"total": 1000.0}]})
+    ok_eq, _, amb_eq = judge_result(q, {"rows": [{"total": 1000.0}]})
     assert ok_eq is True
+    assert amb_eq is False
 
-    # 0.4% off -> within 0.5% tolerance
-    ok_within, _ = judge_result(q, {"rows": [{"total": 1004.0}]})
-    assert ok_within is True
+    # Rounds to 2 decimals -> matches
+    ok_round, _, _ = judge_result(q, {"rows": [{"total": 1000.004}]})
+    assert ok_round is True
 
-    # 1.0% off -> outside 0.5% tolerance
-    ok_out, _ = judge_result(q, {"rows": [{"total": 1010.0}]})
-    assert ok_out is False
+    # 0.4% off -> rejected (no 0.5% tolerance in judge)
+    ok_off, _, _ = judge_result(q, {"rows": [{"total": 1004.0}]})
+    assert ok_off is False
+
+    # Single-row multi-column without expected_column -> ambiguous
+    ok_amb, reason_amb, is_amb = judge_result(
+        q, {"rows": [{"old_sales": 800.0, "new_sales": 1000.0}]}
+    )
+    assert ok_amb is False
+    assert is_amb is True
+    assert "ambiguous" in reason_amb.lower()
+
+    # Single-row multi-column WITH expected_column -> compares that column
+    q_col = {**q, "expected_column": "new_sales"}
+    ok_col, _, is_amb_col = judge_result(
+        q_col, {"rows": [{"old_sales": 800.0, "new_sales": 1000.0}]}
+    )
+    assert ok_col is True
+    assert is_amb_col is False
 
 
 def test_judge_groupby_set_equality_and_top_n_order():
@@ -73,20 +92,20 @@ def test_judge_groupby_set_equality_and_top_n_order():
         "expected_rows": [{"region": "North", "sales": 100}, {"region": "South", "sales": 200}],
         "category": "group_by",
     }
-    ok_gb, _ = judge_result(
+    ok_gb, _, _ = judge_result(
         q_gb,
         {"rows": [{"region": "South", "s": 200}, {"region": "North", "s": 100}]},
     )
     assert ok_gb is True
 
     q_top = {**q_gb, "category": "top_n"}
-    ok_top_wrong_order, _ = judge_result(
+    ok_top_wrong_order, _, _ = judge_result(
         q_top,
         {"rows": [{"region": "South", "s": 200}, {"region": "North", "s": 100}]},
     )
     assert ok_top_wrong_order is False
 
-    ok_top_right_order, _ = judge_result(
+    ok_top_right_order, _, _ = judge_result(
         q_top,
         {"rows": [{"region": "North", "s": 100}, {"region": "South", "s": 200}]},
     )
@@ -222,3 +241,46 @@ def test_dry_run_produces_identical_outputs(tmp_path: Path):
 
     for fname in ("results.md", "experiment_a.csv", "experiment_b.csv", "experiment_c.csv"):
         assert (out1 / fname).read_text(encoding="utf-8") == (out2 / fname).read_text(encoding="utf-8")
+
+
+def test_experiment_c_excludes_crashed_from_detection_rate():
+    csv_bytes = b"region,sales\nNorth,100\nSouth,200\n"
+    df = parse_stored_bytes("t.csv", csv_bytes)
+    clean_run = {
+        "question_id": 1,
+        "category": "filter",
+        "run_index": 0,
+        "result_correct": True,
+        "answer_text_correct": True,
+        "verification_status": "verified",
+        "answer_text": "Total is 100.",
+        "result_json": {"rows": [{"total": 100}]},
+        # Changing 'region' in WHERE to 'sales' compares numeric sales = 'North' -> DuckDB conversion error -> crashed
+        "generated_sql": "SELECT SUM(sales) AS total FROM t WHERE region = 'North'",
+        "verification_json": {
+            "checks": {
+                "independent_recomputation": {
+                    "spec": {
+                        "supported": True,
+                        "operation": "sum",
+                        "column": "sales",
+                        "filters": [{"column": "region", "op": "eq", "value": "North"}],
+                    }
+                }
+            }
+        },
+    }
+    res = run_experiment_c(
+        runs=[clean_run],
+        file_bytes=csv_bytes,
+        filename="t.csv",
+        table_name="t",
+        schema_json=[{"name": "region", "dtype": "object"}, {"name": "sales", "dtype": "int64"}],
+        df=df,
+    )
+    by_mt = {m["mutation_type"]: m for m in res["by_mutation_type"]}
+    assert by_mt["sql_change_filter_col"]["crashed"] == 1
+    assert by_mt["sql_change_filter_col"]["executed"] == 0
+    assert by_mt["sql_change_filter_col"]["detection_rate"] == 0.0
+    assert res["crashed_total"] == 1
+    assert res["crashed_mutations"][0]["verification_status"] == "crashed (not verified)"

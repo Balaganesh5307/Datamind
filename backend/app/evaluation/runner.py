@@ -84,7 +84,7 @@ def run_benchmark_pipeline(
             )
             calls_used = budgeted.total_calls - calls_before
 
-            res_ok, res_reason = judge_result(q_item, outcome.get("result_json"))
+            res_ok, res_reason, res_ambiguous = judge_result(q_item, outcome.get("result_json"))
             ans_ok, ans_detail = judge_answer_text(q_item, outcome.get("answer_text"))
 
             ver_json = outcome.get("verification_json") or {}
@@ -112,12 +112,14 @@ def run_benchmark_pipeline(
                     "llm_call_count": calls_used,
                     "error": outcome.get("error"),
                     "result_correct": res_ok,
+                    "result_ambiguous": res_ambiguous,
                     "judge_reason": res_reason,
                     "answer_text_correct": ans_ok,
                     "answer_judge_detail": ans_detail,
                     "expected_type": q_item["expected_type"],
                     "expected_value": q_item["expected_value"],
                     "expected_rows": q_item["expected_rows"],
+                    "expected_column": q_item.get("expected_column"),
                 }
             )
 

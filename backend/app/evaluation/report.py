@@ -72,6 +72,7 @@ def write_evaluation_reports(
                 f"- Overall answer-text accuracy: `{exp_a['answer_text_correct_count']}/{exp_a['total_runs']}` (`{exp_a['answer_text_accuracy']:.4f}`)",
                 f"- Run-to-run consistent questions: `{exp_a['consistent_questions']}/{exp_a['total_questions']}`",
                 f"- Inconsistent questions: `{exp_a['inconsistent_questions_count']}`",
+                f"- Ambiguous multi-column runs: `{exp_a.get('ambiguous_runs_count', 0)}`",
                 "",
                 "| Category | Total Runs | Result Correct | Accuracy |",
                 "| --- | ---: | ---: | ---: |",
@@ -82,6 +83,14 @@ def write_evaluation_reports(
                 f"| {row['category']} | {row['total_runs']} | {row['result_correct']} | {row['accuracy']:.4f} |"
             )
         md_lines.append("")
+
+        if exp_a.get("ambiguous_runs"):
+            md_lines.append("### Ambiguous Runs (Missing `expected_column`)")
+            for ar in exp_a["ambiguous_runs"]:
+                md_lines.append(
+                    f"- Q{ar['question_id']} (run {ar['run_index']}): {ar['question']} — {ar['judge_reason']}"
+                )
+            md_lines.append("")
 
     if exp_b is not None:
         (out_dir / "experiment_b.json").write_text(
@@ -134,7 +143,7 @@ def write_evaluation_reports(
         )
         with (out_dir / "experiment_c.csv").open("w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(
-                f, fieldnames=["mutation_type", "total", "detected", "detection_rate"]
+                f, fieldnames=["mutation_type", "total", "executed", "crashed", "detected", "detection_rate"]
             )
             writer.writeheader()
             writer.writerows(exp_c["by_mutation_type"])
@@ -144,30 +153,40 @@ def write_evaluation_reports(
                 "## Experiment C: Controlled Fault Injection",
                 f"- Clean runs tested: `{exp_c['clean_runs_tested']}`",
                 f"- Total mutations: `{exp_c['total_mutations']}`",
-                f"- Detected: `{exp_c['detected_total']}/{exp_c['total_mutations']}` (`{exp_c['overall_detection_rate']:.4f}`)",
+                f"- Executed mutations: `{exp_c['executed_total']}`",
+                f"- Crashed (not verified): `{exp_c['crashed_total']}`",
+                f"- Detected (over executed): `{exp_c['detected_total']}/{exp_c['executed_total']}` (`{exp_c['overall_detection_rate']:.4f}`)",
                 f"- Undetected count: `{len(exp_c['undetected_mutations'])}`",
                 "",
-                "| Mutation Type | Total | Detected | Detection Rate |",
-                "| --- | ---: | ---: | ---: |",
+                "| Mutation Type | Total | Executed | Crashed (not verified) | Detected | Detection Rate |",
+                "| --- | ---: | ---: | ---: | ---: | ---: |",
             ]
         )
         for row in exp_c["by_mutation_type"]:
             md_lines.append(
-                f"| {row['mutation_type']} | {row['total']} | {row['detected']} | {row['detection_rate']:.4f} |"
+                f"| {row['mutation_type']} | {row['total']} | {row['executed']} | {row['crashed']} | {row['detected']} | {row['detection_rate']:.4f} |"
             )
         md_lines.append("")
 
         md_lines.extend(
             [
-                "| Category | Total | Detected | Detection Rate |",
-                "| --- | ---: | ---: | ---: |",
+                "| Category | Total | Executed | Crashed (not verified) | Detected | Detection Rate |",
+                "| --- | ---: | ---: | ---: | ---: | ---: |",
             ]
         )
         for row in exp_c["by_category"]:
             md_lines.append(
-                f"| {row['category']} | {row['total']} | {row['detected']} | {row['detection_rate']:.4f} |"
+                f"| {row['category']} | {row['total']} | {row['executed']} | {row['crashed']} | {row['detected']} | {row['detection_rate']:.4f} |"
             )
         md_lines.append("")
+
+        if exp_c.get("crashed_mutations"):
+            md_lines.append("### Crashed Mutations (Not Verified)")
+            for c in exp_c["crashed_mutations"]:
+                md_lines.append(
+                    f"- Q{c['question_id']} ({c['category']}, run {c['run_index']}): `{c['mutation_type']}` -> `{c['verification_status']}`"
+                )
+            md_lines.append("")
 
         if exp_c["undetected_mutations"]:
             md_lines.append("### Undetected Mutations")
