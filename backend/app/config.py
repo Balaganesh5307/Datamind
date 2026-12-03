@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     supabase_storage_bucket: str = "datasets"
     cors_origins: str = "http://localhost:3000"
     max_upload_mb: int = 50
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_timeout_seconds: float = 30.0
 
     model_config = SettingsConfigDict(
         env_file=".env",
