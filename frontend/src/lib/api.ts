@@ -100,6 +100,32 @@ export interface AnalysisResultPayload {
   row_count: number;
   truncated: boolean;
   chart?: ChartSuggestion;
+  investigation?: {
+    headline: {
+      current_value: number | null;
+      previous_value: number | null;
+      total_delta: number | null;
+      pct_change: number | null;
+      current_row_count: number;
+      previous_row_count: number;
+      row_count_delta: number;
+      filtered_row_set_direction: string;
+    };
+    dimensions: {
+      dimension: string;
+      invariant_passed: boolean;
+      explained_top3_share: number;
+      values: {
+        value: string;
+        current: number;
+        previous: number;
+        delta: number;
+        share_of_total_delta: number | null;
+        presence: string;
+      }[];
+    }[];
+    edge_case_notes?: string[];
+  };
 }
 
 export interface AnalysisRun {
@@ -316,6 +342,7 @@ export async function createConversation(datasetId: string): Promise<{
   conversation: ConversationItem;
   dataset: { id: string; name: string };
   version: DatasetVersion;
+  date_bounds?: Record<string, string>;
 }> {
   const token = await getAccessToken();
   const res = await apiFetch(`${API_URL}/conversations`, {
@@ -441,4 +468,31 @@ export async function deleteMetric(
     headers: { Authorization: `Bearer ${token}` },
   });
   await handleResponse<{ deleted: boolean }>(res);
+}
+
+export async function investigateDatasetChange(
+  datasetId: string,
+  payload: {
+    metric_name?: string;
+    aggregation?: MetricDefinitionJson["aggregation"];
+    column?: string | null;
+    date_column: string;
+    current_start: string;
+    current_end: string;
+    previous_start: string;
+    previous_end: string;
+    conversation_id?: string;
+  }
+): Promise<AnalysisRun> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/investigate`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await handleResponse<{ run: AnalysisRun }>(res);
+  return data.run;
 }

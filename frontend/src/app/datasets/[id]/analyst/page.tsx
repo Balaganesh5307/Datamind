@@ -13,6 +13,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AnalystChart } from "@/components/AnalystChart";
+import { InvestigatePanel } from "@/components/InvestigatePanel";
 import { Navbar } from "@/components/Navbar";
 import {
   VerificationBadge,
@@ -87,6 +88,41 @@ function RunCard({ run }: { run: AnalysisRun }) {
             <p className="text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">
               {run.answer_text}
             </p>
+          )}
+
+          {/* Investigation Headline Summary (Phase 5) */}
+          {result?.investigation?.headline && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 rounded-md border border-slate-200 bg-slate-50 p-3 text-xs">
+              <div>
+                <span className="text-slate-500 block">Previous</span>
+                <span className="font-semibold text-slate-900">
+                  {result.investigation.headline.previous_value ?? "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Current</span>
+                <span className="font-semibold text-slate-900">
+                  {result.investigation.headline.current_value ?? "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Total Delta</span>
+                <span className="font-semibold text-slate-900">
+                  {result.investigation.headline.total_delta ?? "—"}
+                  {result.investigation.headline.pct_change !== null
+                    ? ` (${result.investigation.headline.pct_change}%)`
+                    : ""}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 block">Filtered Rows</span>
+                <span className="font-semibold text-slate-900">
+                  {result.investigation.headline.previous_row_count} →{" "}
+                  {result.investigation.headline.current_row_count} (
+                  {result.investigation.headline.filtered_row_set_direction})
+                </span>
+              </div>
+            </div>
           )}
 
           {/* Verification, Evidence & Uncertainty */}
@@ -197,6 +233,7 @@ function AnalystContent() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [datasetName, setDatasetName] = useState<string>("Dataset");
   const [version, setVersion] = useState<DatasetVersion | null>(null);
+  const [dateBounds, setDateBounds] = useState<Record<string, string>>({});
   const [runs, setRuns] = useState<AnalysisRun[]>([]);
   const [question, setQuestion] = useState("");
   const [initializing, setInitializing] = useState(true);
@@ -214,6 +251,7 @@ function AnalystContent() {
         setConversationId(res.conversation.id);
         setDatasetName(res.dataset.name);
         setVersion(res.version);
+        setDateBounds(res.date_bounds || {});
       } catch (err) {
         if (!active) return;
         setError(
@@ -296,6 +334,16 @@ function AnalystContent() {
         </Alert>
 
         {error && <Alert variant="destructive">{error}</Alert>}
+
+        {!initializing && version && (
+          <InvestigatePanel
+            datasetId={datasetId}
+            conversationId={conversationId}
+            schema={version.schema_json}
+            dateBounds={dateBounds}
+            onInvestigationComplete={(run) => setRuns((prev) => [...prev, run])}
+          />
+        )}
 
         {initializing ? (
           <Card>
