@@ -1,11 +1,12 @@
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
 
 from app.auth import AuthenticatedUser, get_current_user
 from app.config import Settings, get_settings
+from app.monitoring.service import evaluate_monitors_for_version_bg
 from app.quality.scorer import compute_quality_report
 from app.supabase_client import get_user_supabase_client
 from app.validation import (
@@ -46,6 +47,7 @@ async def _read_upload_with_limit(file: UploadFile, max_bytes: int) -> bytes:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def upload_dataset(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     name: Optional[str] = Form(None),
     dataset_id: Optional[str] = Form(None),
@@ -170,6 +172,16 @@ async def upload_dataset(
             "config_json": report_data["config_json"],
         }
     ).execute()
+
+    # Phase 6: evaluate enabled monitors asynchronously after upload & quality report
+    background_tasks.add_task(
+        evaluate_monitors_for_version_bg,
+        current_user.access_token,
+        current_user.id,
+        settings,
+        target_dataset_id,
+        version_row["id"],
+    )
 
     return {
         "dataset": dataset_row,
