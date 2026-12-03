@@ -195,6 +195,78 @@ export interface MetricDefinition {
   updated_at: string;
 }
 
+export interface MonitorItem {
+  id: string;
+  user_id: string;
+  dataset_id: string;
+  metric_id: string;
+  metric_name?: string;
+  date_column: string;
+  granularity: "day" | "week" | "month";
+  window_periods: number;
+  z_threshold: number;
+  min_pct_change: number;
+  enabled: boolean;
+  created_at: string;
+}
+
+export interface SeriesBucket {
+  period_start: string;
+  period_end: string;
+  value: number;
+  row_count: number;
+  is_partial: boolean;
+}
+
+export interface DetectionDetail {
+  status: "alert" | "normal" | "insufficient_history";
+  alert: boolean;
+  latest_period: SeriesBucket | null;
+  previous_period: SeriesBucket | null;
+  observed: number | null;
+  expected: number | null;
+  mad: number | null;
+  robust_z: number | null;
+  pct_change: number | null;
+  direction: "up" | "down" | null;
+  mad_zero_fallback: boolean;
+  expected_is_zero: boolean;
+  series_used: SeriesBucket[];
+  partial_skipped: SeriesBucket | null;
+  rules_applied: string[];
+}
+
+export interface AlertItem {
+  id: string;
+  monitor_id: string;
+  user_id: string;
+  dataset_version_id: string;
+  period_start: string;
+  period_end: string;
+  observed: number;
+  expected: number;
+  pct_change: number | null;
+  robust_z: number | null;
+  direction: "up" | "down";
+  message: string;
+  status: "new" | "read" | "dismissed";
+  investigation_run_id: string | null;
+  created_at: string;
+  dataset_id?: string;
+  dataset_name?: string;
+  metric_name?: string;
+  granularity?: string;
+}
+
+export interface AlertDetailResponse {
+  alert: AlertItem;
+  monitor: MonitorItem | null;
+  dataset: { id: string; name: string } | null;
+  metric: MetricDefinition | null;
+  series: SeriesBucket[];
+  investigation_run: AnalysisRun | null;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -495,4 +567,132 @@ export async function investigateDatasetChange(
   });
   const data = await handleResponse<{ run: AnalysisRun }>(res);
   return data.run;
+}
+
+export async function listMonitors(datasetId: string): Promise<MonitorItem[]> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/monitors`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await handleResponse<{ monitors: MonitorItem[] }>(res);
+  return data.monitors;
+}
+
+export async function createMonitor(
+  datasetId: string,
+  payload: {
+    metric_id: string;
+    date_column: string;
+    granularity: "day" | "week" | "month";
+    window_periods: number;
+    z_threshold: number;
+    min_pct_change: number;
+    enabled: boolean;
+  }
+): Promise<MonitorItem> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/monitors`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await handleResponse<{ monitor: MonitorItem }>(res);
+  return data.monitor;
+}
+
+export async function updateMonitor(
+  datasetId: string,
+  monitorId: string,
+  payload: Partial<{
+    date_column: string;
+    granularity: "day" | "week" | "month";
+    window_periods: number;
+    z_threshold: number;
+    min_pct_change: number;
+    enabled: boolean;
+  }>
+): Promise<MonitorItem> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/monitors/${monitorId}`, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await handleResponse<{ monitor: MonitorItem }>(res);
+  return data.monitor;
+}
+
+export async function deleteMonitor(
+  datasetId: string,
+  monitorId: string
+): Promise<void> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/monitors/${monitorId}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  await handleResponse<{ deleted: boolean }>(res);
+}
+
+export async function runMonitorNow(
+  monitorId: string
+): Promise<{ detection: DetectionDetail; alert: AlertItem | null }> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/monitors/${monitorId}/run`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return handleResponse(res);
+}
+
+export async function listAlerts(
+  status?: "new" | "read" | "dismissed"
+): Promise<AlertItem[]> {
+  const token = await getAccessToken();
+  const q = status ? `?status=${status}` : "";
+  const res = await apiFetch(`${API_URL}/alerts${q}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await handleResponse<{ alerts: AlertItem[] }>(res);
+  return data.alerts;
+}
+
+export async function getUnreadAlertCount(): Promise<number> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/alerts/unread-count`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = await handleResponse<{ unread_count: number }>(res);
+  return data.unread_count;
+}
+
+export async function getAlertDetail(alertId: string): Promise<AlertDetailResponse> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/alerts/${alertId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return handleResponse(res);
+}
+
+export async function updateAlertStatus(
+  alertId: string,
+  status: "new" | "read" | "dismissed"
+): Promise<AlertItem> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/alerts/${alertId}`, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ status }),
+  });
+  const data = await handleResponse<{ alert: AlertItem }>(res);
+  return data.alert;
 }
