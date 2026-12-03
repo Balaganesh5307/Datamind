@@ -18,7 +18,7 @@
 
 ### 1.2 Deterministic Root-Cause Investigation
 - **FR-5.5** Users trigger period-over-period contribution analysis from the **Investigate a change** panel on `/datasets/[id]/analyst` (calling `POST /datasets/{dataset_id}/investigate`), selecting either a saved metric definition or an ad-hoc `aggregation` + `column`, a `date_column`, and two explicit date ranges (`current_start..current_end` vs `previous_start..previous_end`).
-- **FR-5.6** `compute_contribution_analysis` (`backend/app/rootcause/contribution.py`) runs deterministically in Pandas, computing period values, absolute/percentage delta, filtered row-count changes, and per-dimension breakdowns, with a built-in sum-of-deltas invariant check.
+- **FR-5.6** `compute_contribution_analysis` (`backend/app/rootcause/contribution.py`) supports additive metrics (`sum` and `count`) only, computing period values, absolute/percentage delta, filtered row-count changes, and per-dimension breakdowns, with a built-in sum-of-deltas invariant check. Non-additive aggregations (`avg`, `min`, `max`, `count_distinct`) are rejected with HTTP `400`: `"Root-cause investigation supports sum and count metrics only; this metric uses <aggregation>."`
 - **FR-5.7** `narrate_contribution_analysis` (`backend/app/rootcause/narrate.py`) makes one LLM call receiving only the computed tables (headline + top 3 dimensions, top 5 values each), appends the standing note `"This shows what the data contains, not proven causes."` if absent, and runs Phase 4 `check_numbers_in_answer` against the narration.
 - **FR-5.8** Every investigation is saved as a row in `public.analysis_runs` with `verification_status`, `verification_json`, `evidence_json`, and `result_json` (including `investigation` and a bar chart payload), so it appears in **Audit History** (`/datasets/[id]/history`) and reopens identically via `GET /runs/{id}`.
 
@@ -31,7 +31,7 @@
 - **FR-6.3** Enabled monitors are evaluated:
   1. Automatically via FastAPI `BackgroundTasks` (`evaluate_monitors_for_version_bg`) after `POST /datasets` uploads a new dataset version and stores its quality report.
   2. Manually via `POST /monitors/{monitor_id}/run` (which returns the full detection detail even when no alert fires).
-- **FR-6.4** When an anomaly is detected, `evaluate_monitor` creates an idempotent alert row in `public.alerts` (unique per `(monitor_id, dataset_version_id)`), templates the alert message strictly from computed numbers, and runs Phase 5 `compute_contribution_analysis` + `narrate_contribution_analysis` (comparing the latest complete period vs the previous complete period), linking the resulting `analysis_runs.id` via `investigation_run_id`. Failures in the linked investigation are logged as warnings and do not prevent alert creation.
+- **FR-6.4** When an anomaly is detected, `evaluate_monitor` creates an idempotent alert row in `public.alerts` (unique per `(monitor_id, dataset_version_id)`), templating the alert message strictly from computed numbers. For additive metrics (`sum`, `count`), it runs Phase 5 `compute_contribution_analysis` + `narrate_contribution_analysis` (comparing the latest complete period vs the previous complete period) and links `investigation_run_id` (failures in the linked investigation are logged and do not prevent alert creation). For non-additive metrics (`avg`, `min`, `max`, `count_distinct`), investigation is skipped, `investigation_run_id` remains `null`, and the alert message appends `"Root-cause investigation is not available for <aggregation> metrics."`
 - **FR-6.5** Users view alerts on `/alerts` (**Anomaly Monitor**), inspect individual alerts on `/alerts/[id]`, update status (`new` | `read` | `dismissed`) via `PATCH /alerts/{alert_id}`, and see the unread count polled every 60 seconds in the navbar bell (`GET /alerts/unread-count`).
 
 ---
@@ -242,12 +242,9 @@ Implemented in `backend/app/rootcause/contribution.py` and `backend/app/rootcaus
 ## 11. Known Gaps and Doubts
 
 - **No `TODO` or `FIXME` comments** were found in `backend/app/` or `frontend/src/`.
-- **Background task JWT lifetime**: `evaluate_monitors_for_version_bg` receives the user's `access_token` from `POST /datasets` to create an RLS-scoped Supabase client; if a token is within seconds of expiring during a large upload, background DB/Storage calls could fail with 401.
-- **Alert detail series recomputation**: `GET /alerts/{alert_id}` downloads the stored file for `alert["dataset_version_id"]` and recomputes `compute_metric_series` on read to render the line chart, rather than reading a pre-saved series snapshot from `alerts`.
-- **Investigate endpoint verification scope**: `POST /datasets/{id}/investigate` runs the contribution sum invariant and `check_numbers_in_answer`, but does not invoke `check_percentage_change` separately.
-- **Non-additive metrics in contribution analysis**: For `avg`, `min`, `max`, and `count_distinct`, subgroup values do not sum to the overall period value, so `invariant_passed` will evaluate to `False` and mark the investigation `failed`.
-- **Monitor `metric_name` on update**: `PATCH /datasets/{id}/monitors/{monitor_id}` returns the updated `monitors` row without enriching `metric_name` (unlike `GET` and `POST`).
-- **Next.js 16 `middleware.ts` deprecation**: `frontend/src/middleware.ts` triggers a Next.js 16 build/dev warning recommending migration to `proxy.ts`.
+- **Deferred — Background task JWT lifetime**: `evaluate_monitors_for_version_bg` receives the user's `access_token` from `POST /datasets` to create an RLS-scoped Supabase client; if a token is within seconds of expiring during a large upload, background DB/Storage calls could fail with 401.
+- **Deferred — Alert detail series recomputation**: `GET /alerts/{alert_id}` downloads the stored file for `alert["dataset_version_id"]` and recomputes `compute_metric_series` on read to render the line chart, rather than reading a pre-saved series snapshot from `alerts`.
+- **Deferred — Investigate endpoint `check_percentage_change`**: `POST /datasets/{id}/investigate` runs the contribution sum invariant and `check_numbers_in_answer`, but does not invoke `check_percentage_change` separately.
 
 ---
 
