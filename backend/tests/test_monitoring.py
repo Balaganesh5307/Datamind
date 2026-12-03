@@ -11,8 +11,12 @@ Hand-computed fixtures:
 
 import pandas as pd
 import pytest
+from fastapi.testclient import TestClient
 
+from app.auth import AuthenticatedUser, get_current_user
+from app.config import Settings, get_settings
 from app.llm.client import FakeLLMClient, LLMError
+from app.main import app
 from app.monitoring.detect import detect_anomaly
 from app.monitoring.series import compute_metric_series
 from app.monitoring.service import build_alert_message, evaluate_monitor
@@ -321,3 +325,68 @@ def test_monitor_on_avg_creates_alert_without_investigation():
         in res["alert"]["message"]
     )
     assert len(fake_sb.store["analysis_runs"]) == 0
+
+
+def test_patch_monitor_returns_metric_name(monkeypatch):
+    class FakeMonQuery:
+        def __init__(self, table_name: str):
+            self.table_name = table_name
+
+        def select(self, *args, **kwargs):
+            return self
+
+        def update(self, *args, **kwargs):
+            return self
+
+        def eq(self, *args, **kwargs):
+            return self
+
+        def order(self, *args, **kwargs):
+            return self
+
+        def limit(self, *args, **kwargs):
+            return self
+
+        def execute(self):
+            class Resp:
+                def __init__(self, data):
+                    self.data = data
+
+            if self.table_name == "datasets":
+                return Resp([{"id": "ds-1", "user_id": "user-1"}])
+            if self.table_name == "dataset_versions":
+                return Resp([{"schema_json": [{"name": "order_date", "dtype": "object"}]}])
+            if self.table_name == "monitors":
+                return Resp(
+                    [
+                        {
+                            "id": "mon-1",
+                            "dataset_id": "ds-1",
+                            "metric_id": "met-1",
+                            "date_column": "order_date",
+                            "granularity": "month",
+                            "window_periods": 8,
+                            "z_threshold": 3.5,
+                            "min_pct_change": 10.0,
+                            "enabled": False,
+                        }
+                    ]
+                )
+            if self.table_name == "metric_definitions":
+                return Resp([{"id": "met-1", "name": "Revenue"}])
+            return Resp([])
+
+    class FakeMonSupabase:
+        def table(self, name: str):
+            return FakeMonQuery(name)
+
+    monkeypatch.setattr("app.routers.monitoring.get_user_supabase_client", lambda token, s: FakeMonSupabase())
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id="user-1", email="u@example.com", access_token="tok")
+    app.dependency_overrides[get_settings] = lambda: Settings(supabase_url="https://example.supabase.co", supabase_anon_key="anon")
+    try:
+        client = TestClient(app)
+        resp = client.patch("/datasets/ds-1/monitors/mon-1", json={"enabled": False})
+        assert resp.status_code == 200
+        assert resp.json()["monitor"]["metric_name"] == "Revenue"
+    finally:
+        app.dependency_overrides.clear()

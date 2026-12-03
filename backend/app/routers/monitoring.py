@@ -233,7 +233,15 @@ async def update_monitor(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Monitor not found.",
         )
-    return {"monitor": resp.data[0]}
+    updated_mon = resp.data[0]
+    m_resp = (
+        supabase.table("metric_definitions")
+        .select("name")
+        .eq("id", updated_mon["metric_id"])
+        .execute()
+    )
+    metric_name = m_resp.data[0]["name"] if m_resp.data else "Metric"
+    return {"monitor": {**updated_mon, "metric_name": metric_name}}
 
 
 @router.delete("/datasets/{dataset_id}/monitors/{monitor_id}")
