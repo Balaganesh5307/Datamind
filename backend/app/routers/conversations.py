@@ -1,6 +1,7 @@
 import uuid
 from typing import Any
 
+import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
@@ -84,10 +85,30 @@ async def create_conversation(
             detail="Failed to create conversation.",
         )
 
+    # Compute max date per date-like column so Investigate panel can default to last full month
+    date_bounds: dict[str, str] = {}
+    try:
+        raw_bytes = supabase.storage.from_(settings.supabase_storage_bucket).download(
+            latest_version["storage_path"]
+        )
+        df = parse_stored_bytes(latest_version["storage_path"], raw_bytes)
+        for col_info in latest_version.get("schema_json") or []:
+            cname = col_info.get("name")
+            itype = str(col_info.get("dtype", ""))
+            if not cname or cname not in df.columns:
+                continue
+            if "date" in cname.lower() or "time" in cname.lower() or "datetime" in itype:
+                parsed = pd.to_datetime(df[cname], errors="coerce", format="mixed").dropna()
+                if len(parsed) > 0:
+                    date_bounds[cname] = parsed.max().strftime("%Y-%m-%d")
+    except Exception:
+        date_bounds = {}
+
     return {
         "conversation": conv_resp.data[0],
         "dataset": ds_resp.data[0],
         "version": latest_version,
+        "date_bounds": date_bounds,
     }
 
 
