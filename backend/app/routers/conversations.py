@@ -1,3 +1,4 @@
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -171,6 +172,30 @@ async def ask_question(
         )
     version = ver_resp.data[0]
 
+    ds_resp = (
+        supabase.table("datasets")
+        .select("id, name")
+        .eq("id", version["dataset_id"])
+        .execute()
+    )
+    dataset_name = ds_resp.data[0]["name"] if ds_resp.data else "dataset"
+
+    # Fetch latest quality issues for uncertainty caveats (if present)
+    quality_issues: list[dict[str, Any]] = []
+    try:
+        q_resp = (
+            supabase.table("quality_reports")
+            .select("issues_json")
+            .eq("dataset_version_id", version["id"])
+            .order("created_at", desc=True)
+            .limit(1)
+            .execute()
+        )
+        if q_resp.data:
+            quality_issues = q_resp.data[0].get("issues_json") or []
+    except Exception:
+        quality_issues = []
+
     # Fetch last 4 turns for follow-up context
     hist_resp = (
         supabase.table("analysis_runs")
@@ -192,6 +217,7 @@ async def ask_question(
         version["dataset_id"],
         version["version_no"],
     )
+    run_id = str(uuid.uuid4())
 
     outcome = run_analysis_question(
         llm_client=llm_client,
@@ -202,17 +228,27 @@ async def ask_question(
         sample_rows=sample_rows,
         question=question,
         history_turns=history_turns,
+        run_id=run_id,
+        dataset_name=dataset_name,
+        version_no=version["version_no"],
+        quality_issues=quality_issues,
+        fault_injection=settings.datamind_fault_injection,
+        original_df=df,
     )
 
     run_insert = (
         supabase.table("analysis_runs")
         .insert(
             {
+                "id": outcome["id"],
                 "conversation_id": conversation_id,
                 "question": outcome["question"],
                 "generated_sql": outcome["generated_sql"],
                 "result_json": outcome["result_json"],
                 "answer_text": outcome["answer_text"],
+                "verification_status": outcome["verification_status"],
+                "verification_json": outcome["verification_json"],
+                "evidence_json": outcome["evidence_json"],
                 "error": outcome["error"],
                 "duration_ms": outcome["duration_ms"],
             }

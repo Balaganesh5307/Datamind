@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_timeout_seconds: float = 30.0
+    datamind_fault_injection: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",

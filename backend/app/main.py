@@ -1,3 +1,4 @@
+import logging
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -6,6 +7,16 @@ from app.config import get_settings
 from app.routers.conversations import router as conversations_router
 from app.routers.datasets import router as datasets_router
 from app.routers.quality import router as quality_router
+from app.routers.runs import router as runs_router
+
+logger = logging.getLogger(__name__)
+settings = get_settings()
+
+if settings.datamind_fault_injection:
+    logger.warning(
+        "!!! DEV FAULT INJECTION IS ENABLED: DATAMIND_FAULT_INJECTION=%s !!!",
+        settings.datamind_fault_injection,
+    )
 
 settings = get_settings()
 
@@ -26,6 +37,7 @@ app.add_middleware(
 app.include_router(datasets_router)
 app.include_router(quality_router)
 app.include_router(conversations_router)
+app.include_router(runs_router)
 
 
 @app.exception_handler(Exception)
