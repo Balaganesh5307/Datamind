@@ -2,6 +2,8 @@ import json
 import re
 from typing import Any
 
+from app.metrics import render_metric_plain_text
+
 
 def strip_sql_fences(raw_text: str) -> str:
     """Defensively strip markdown code fences and surrounding whitespace from LLM SQL output."""
@@ -22,6 +24,7 @@ def build_sql_prompt(
     sample_rows: list[dict[str, Any]],
     question: str,
     history_turns: list[dict[str, Any]] | None = None,
+    metric_definitions: list[dict[str, Any]] | None = None,
 ) -> tuple[str, list[dict[str, str]]]:
     """Build system prompt and messages for NL-to-DuckDB-SQL generation.
 
@@ -32,11 +35,24 @@ def build_sql_prompt(
         f'- "{col.get("name")}" ({col.get("dtype")})' for col in schema_json
     )
 
+    metrics_block = ""
+    if metric_definitions:
+        rendered = "\n".join(
+            f"- {render_metric_plain_text(m['name'], m.get('description', ''), m['definition_json'])}"
+            for m in metric_definitions
+        )
+        metrics_block = (
+            "\nBusiness definitions:\n"
+            f"{rendered}\n"
+            "When the question mentions any of these metric names, you MUST apply its exact aggregation, column, and filters.\n"
+        )
+
     system_prompt = (
         "You are an expert DuckDB SQL data analyst.\n"
         f'The dataset is loaded in a single DuckDB table named "{table_name}".\n\n'
         "Columns:\n"
-        f"{schema_lines}\n\n"
+        f"{schema_lines}\n"
+        f"{metrics_block}\n"
         "First 5 sample rows (JSON):\n"
         f"{json.dumps(limited_samples, default=str)}\n\n"
         "Rules:\n"

@@ -73,6 +73,7 @@ def run_analysis_question(
     quality_issues: list[dict[str, Any]] | None = None,
     fault_injection: str | None = None,
     original_df: pd.DataFrame | None = None,
+    metric_definitions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run NL -> SQL -> validate -> execute -> answer -> verify pipeline."""
     overall_start = time.perf_counter()
@@ -83,6 +84,7 @@ def run_analysis_question(
         sample_rows=sample_rows,
         question=question,
         history_turns=history_turns,
+        metric_definitions=metric_definitions,
     )
 
     last_sql: str | None = None
@@ -251,12 +253,16 @@ def run_analysis_question(
             schema_json=schema_json,
             sample_rows=sample_rows,
             question=question,
+            metric_definitions=metric_definitions,
         )
         check_c = run_independent_recomputation(
             df=df_for_recompute,
             spec=spec,
             duckdb_rows=result_rows,
+            metric_definitions=metric_definitions,
         )
+        if check_c.get("metric_used"):
+            evidence_json["metric_used"] = check_c["metric_used"]
 
         verification_status, verification_json = combine_verification_checks(
             check_a, check_b, check_c, uncertainty_notes=uncertainty_notes

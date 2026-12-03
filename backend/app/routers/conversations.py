@@ -196,6 +196,20 @@ async def ask_question(
     except Exception:
         quality_issues = []
 
+    # Fetch saved metric definitions for this dataset (if any)
+    metric_definitions: list[dict[str, Any]] = []
+    try:
+        m_resp = (
+            supabase.table("metric_definitions")
+            .select("*")
+            .eq("dataset_id", version["dataset_id"])
+            .eq("user_id", current_user.id)
+            .execute()
+        )
+        metric_definitions = m_resp.data or []
+    except Exception:
+        metric_definitions = []
+
     # Fetch last 4 turns for follow-up context
     hist_resp = (
         supabase.table("analysis_runs")
@@ -234,6 +248,7 @@ async def ask_question(
         quality_issues=quality_issues,
         fault_injection=settings.datamind_fault_injection,
         original_df=df,
+        metric_definitions=metric_definitions,
     )
 
     run_insert = (

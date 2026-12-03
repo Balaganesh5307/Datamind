@@ -5,11 +5,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError
 
 from app.llm.client import LLMClient, LLMError
+from app.metrics import render_metric_plain_text
 
 
 class FilterSpec(BaseModel):
     column: str
-    op: Literal["eq", "in", "between", "gt", "lt"]
+    op: Literal["eq", "neq", "in", "between", "gt", "lt"]
     value: Any
 
 
@@ -30,6 +31,7 @@ class PeriodOverPeriodSpec(BaseModel):
 
 class AnalysisSpec(BaseModel):
     supported: bool
+    metric_name: str | None = None
     operation: Literal[
         "sum",
         "count",
@@ -60,6 +62,7 @@ def extract_analysis_spec(
     schema_json: list[dict[str, Any]],
     sample_rows: list[dict[str, Any]],
     question: str,
+    metric_definitions: list[dict[str, Any]] | None = None,
 ) -> AnalysisSpec:
     """Ask the LLM to translate the question into a strict JSON AnalysisSpec without seeing SQL."""
     schema_lines = "\n".join(
@@ -67,19 +70,34 @@ def extract_analysis_spec(
     )
     limited_samples = (sample_rows or [])[:5]
 
+    metrics_block = ""
+    if metric_definitions:
+        rendered = "\n".join(
+            f"- {render_metric_plain_text(m['name'], m.get('description', ''), m['definition_json'])}"
+            for m in metric_definitions
+        )
+        metrics_block = (
+            "\nDefined business metrics:\n"
+            f"{rendered}\n"
+            'If the question asks about one of these defined metrics, set "metric_name" to its exact name '
+            '(and set "operation" to its aggregation, "column" to its column; do NOT restate its filters—the backend applies them).\n'
+        )
+
     system_prompt = (
         "You convert a natural-language analytics question into a strict JSON query specification.\n"
         "Columns:\n"
-        f"{schema_lines}\n\n"
+        f"{schema_lines}\n"
+        f"{metrics_block}\n"
         "First 5 sample rows:\n"
         f"{json.dumps(limited_samples, default=str)}\n\n"
         "Supported operations ONLY:\n"
         '- "sum", "count", "count_distinct", "avg", "min", "max"\n'
         '- "period_over_period_change" (requires period_over_period with two explicit date ranges)\n'
         "Optional fields:\n"
+        '- "metric_name": exact defined metric name if applicable, else null\n'
         '- "column": exact column name (or "*" for count)\n'
         '- "group_by": single exact column name or null\n'
-        '- "filters": list of {"column": str, "op": "eq"|"in"|"between"|"gt"|"lt", "value": any}\n'
+        '- "filters": list of {"column": str, "op": "eq"|"neq"|"in"|"between"|"gt"|"lt", "value": any}\n'
         '  (for "between", value must be [low, high]; for "in", value must be a list)\n'
         '- "date_range": {"column": str, "start": "YYYY-MM-DD", "end": "YYYY-MM-DD"} or null\n'
         '- "top_n": integer or null, "order": "asc"|"desc"\n\n'

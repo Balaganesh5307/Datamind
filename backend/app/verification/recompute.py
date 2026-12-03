@@ -6,11 +6,52 @@ from typing import Any
 
 import pandas as pd
 
-from app.verification.spec import AnalysisSpec
+from app.verification.spec import AnalysisSpec, FilterSpec
 
 
 class RecomputationError(ValueError):
     """Raised when a spec cannot be safely executed on the DataFrame."""
+
+
+def resolve_spec_with_metrics(
+    spec: AnalysisSpec,
+    metric_definitions: list[dict[str, Any]] | None = None,
+) -> tuple[AnalysisSpec, dict[str, Any] | None]:
+    """Deterministically apply a stored metric definition onto the AnalysisSpec."""
+    if not spec.supported or not spec.metric_name or not metric_definitions:
+        return spec, None
+
+    target = spec.metric_name.strip().lower()
+    matched = next(
+        (m for m in metric_definitions if str(m.get("name", "")).strip().lower() == target),
+        None,
+    )
+    if matched is None:
+        return spec, None
+
+    def_json = matched.get("definition_json") or {}
+    metric_filters = [FilterSpec.model_validate(f) for f in (def_json.get("filters") or [])]
+
+    # Deduplicate filters if LLM restated any identical filter
+    existing_keys = {(f.column, f.op, str(f.value)) for f in metric_filters}
+    extra_filters = [
+        f for f in spec.filters if (f.column, f.op, str(f.value)) not in existing_keys
+    ]
+
+    updated = spec.model_copy(deep=True)
+    updated.column = def_json.get("column")
+    updated.filters = metric_filters + extra_filters
+
+    if updated.operation == "period_over_period_change" and updated.period_over_period:
+        updated.period_over_period.metric_operation = def_json.get("aggregation", "sum")
+    else:
+        updated.operation = def_json.get("aggregation", updated.operation)
+
+    metric_evidence = {
+        "name": matched.get("name"),
+        "definition": def_json,
+    }
+    return updated, metric_evidence
 
 
 def _apply_filters(df: pd.DataFrame, spec: AnalysisSpec) -> pd.DataFrame:
@@ -26,7 +67,16 @@ def _apply_filters(df: pd.DataFrame, spec: AnalysisSpec) -> pd.DataFrame:
                 if pd.notna(num_val):
                     out = out[pd.to_numeric(series, errors="coerce") == num_val]
                     continue
-            out = out[series.astype(str).str.strip() == str(flt.value).strip()]
+            out = out[series.notna() & (series.astype(str).str.strip() == str(flt.value).strip())]
+
+        elif flt.op == "neq":
+            if pd.api.types.is_numeric_dtype(series) and not isinstance(flt.value, bool):
+                num_val = pd.to_numeric(flt.value, errors="coerce")
+                if pd.notna(num_val):
+                    s_num = pd.to_numeric(series, errors="coerce")
+                    out = out[s_num.notna() & (s_num != num_val)]
+                    continue
+            out = out[series.notna() & (series.astype(str).str.strip() != str(flt.value).strip())]
 
         elif flt.op == "in":
             if not isinstance(flt.value, list):
@@ -256,8 +306,9 @@ def run_independent_recomputation(
     df: pd.DataFrame,
     spec: AnalysisSpec,
     duckdb_rows: list[dict[str, Any]],
+    metric_definitions: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Execute spec in Pandas and compare with DuckDB result."""
+    """Execute spec in Pandas (applying stored metric definitions) and compare with DuckDB result."""
     if not spec.supported:
         return {
             "status": "unsupported",
@@ -265,24 +316,28 @@ def run_independent_recomputation(
             "details": spec.reason or "Question type is not supported by deterministic recomputation.",
         }
 
+    resolved_spec, metric_used = resolve_spec_with_metrics(spec, metric_definitions)
+
     try:
-        pandas_rows = execute_spec_with_pandas(df, spec)
+        pandas_rows = execute_spec_with_pandas(df, resolved_spec)
     except RecomputationError as exc:
         return {
             "status": "unsupported",
-            "spec": spec.model_dump(),
+            "spec": resolved_spec.model_dump(),
+            "metric_used": metric_used,
             "details": f"Could not execute spec safely: {exc}",
         }
 
     matched, details = compare_results(
         pandas_rows,
         duckdb_rows,
-        ordered=bool(spec.top_n),
+        ordered=bool(resolved_spec.top_n),
     )
 
     return {
         "status": "pass" if matched else "fail",
-        "spec": spec.model_dump(),
+        "spec": resolved_spec.model_dump(),
+        "metric_used": metric_used,
         "pandas_row_count": len(pandas_rows),
         "duckdb_row_count": len(duckdb_rows),
         "details": details,

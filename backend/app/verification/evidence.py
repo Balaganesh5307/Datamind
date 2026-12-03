@@ -17,6 +17,7 @@ def build_evidence(
     result_columns: list[str],
     row_count: int,
     truncated: bool,
+    metric_used: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Parse validated_sql with sqlglot and build deterministic evidence_json."""
     columns_used: list[str] = []
@@ -96,6 +97,7 @@ def build_evidence(
         "group_by": group_by,
         "date_range": date_ranges if date_ranges else None,
         "formula_description": formula_description,
+        "metric_used": metric_used,
         "result_summary": {
             "columns": result_columns,
             "row_count": row_count,
