@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, Bell, Info } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Alert } from "@/components/ui/alert";
@@ -22,24 +22,27 @@ export default function AnomalyMonitorPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadAlerts = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const items = await listAlerts(
-        statusFilter === "all" ? undefined : statusFilter
-      );
-      setAlerts(items);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load alerts.");
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter]);
-
   useEffect(() => {
-    void loadAlerts();
-  }, [loadAlerts]);
+    let active = true;
+    listAlerts(statusFilter === "all" ? undefined : statusFilter)
+      .then((items) => {
+        if (active) {
+          setAlerts(items);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load alerts.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [statusFilter]);
 
   return (
     <div className="min-h-screen flex flex-col">

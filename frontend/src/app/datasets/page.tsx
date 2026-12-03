@@ -66,8 +66,23 @@ export default function DatasetsPage() {
   }, []);
 
   useEffect(() => {
-    fetchDatasets();
-  }, [fetchDatasets]);
+    let active = true;
+    listDatasets()
+      .then((items) => {
+        if (active) setDatasets(items);
+      })
+      .catch((err) => {
+        if (active) {
+          setListError(err instanceof Error ? err.message : "Failed to load datasets.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function validateFileClient(file: File): string | null {
     const lower = file.name.toLowerCase();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -48,26 +48,24 @@ export function DataQualityTab({ datasetId }: { datasetId: string }) {
   const [recomputing, setRecomputing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadQuality = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const resp = await getDatasetQuality(datasetId);
-      setData(resp);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Failed to load data quality report."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [datasetId]);
-
   useEffect(() => {
-    void loadQuality();
-  }, [loadQuality]);
+    let active = true;
+    getDatasetQuality(datasetId)
+      .then((resp) => {
+        if (active) setData(resp);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load data quality report.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [datasetId]);
 
   async function handleRecompute() {
     setRecomputing(true);

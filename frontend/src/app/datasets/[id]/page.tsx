@@ -75,8 +75,26 @@ function DatasetDetailContent() {
   );
 
   useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
+    let active = true;
+    getDatasetDetail(datasetId)
+      .then((data) => {
+        if (active) {
+          setDetail(data);
+          setNameDraft(data.dataset.name);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load dataset.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [datasetId]);
 
   async function handleNewVersionUpload(file: File) {
     setError(null);

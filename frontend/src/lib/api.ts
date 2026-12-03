@@ -128,6 +128,13 @@ export interface AnalysisResultPayload {
   };
 }
 
+export interface VerificationCheckDetail {
+  status?: string;
+  details?: string;
+  items?: { raw: string; passed: boolean; matched_value: number | null }[];
+  spec?: Record<string, unknown>;
+}
+
 export interface AnalysisRun {
   id: string;
   conversation_id: string;
@@ -139,7 +146,7 @@ export interface AnalysisRun {
   verification_json: {
     status?: string;
     error?: string;
-    checks?: Record<string, any>;
+    checks?: Record<string, VerificationCheckDetail>;
     uncertainty_notes?: string[];
   } | null;
   evidence_json: {

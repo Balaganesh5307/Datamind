@@ -84,8 +84,31 @@ export function MonitorsTab({
   }, [datasetId, metricId]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let active = true;
+    Promise.all([listMonitors(datasetId), listMetrics(datasetId)])
+      .then(([mons, mets]) => {
+        if (!active) return;
+        setMonitors(mons);
+        setMetrics(mets);
+        if (mets.length > 0) {
+          setMetricId((prev) => prev || mets[0].id);
+          if (mets[0].definition_json.date_column) {
+            setDateColumn((prev) => prev || mets[0].definition_json.date_column || "");
+          }
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load monitors.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [datasetId]);
 
   function resetForm() {
     setEditingId(null);

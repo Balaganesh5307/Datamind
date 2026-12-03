@@ -112,8 +112,23 @@ export function BusinessContextTab({
   }, [datasetId]);
 
   useEffect(() => {
-    void loadMetrics();
-  }, [loadMetrics]);
+    let active = true;
+    listMetrics(datasetId)
+      .then((items) => {
+        if (active) setMetrics(items);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load metric definitions.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [datasetId]);
 
   function resetForm() {
     setEditingId(null);

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { ArrowLeft, Check, Info, XCircle } from "lucide-react";
 import { AnalystChart } from "@/components/AnalystChart";
 import { Navbar } from "@/components/Navbar";
@@ -82,24 +82,24 @@ function AlertDetailContent() {
   const [updating, setUpdating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadDetail = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await getAlertDetail(alertId);
-      setDetail(data);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load alert detail."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [alertId]);
-
   useEffect(() => {
-    void loadDetail();
-  }, [loadDetail]);
+    let active = true;
+    getAlertDetail(alertId)
+      .then((data) => {
+        if (active) setDetail(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "Failed to load alert detail.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [alertId]);
 
   async function handleStatusChange(newStatus: "read" | "dismissed") {
     setUpdating(true);
