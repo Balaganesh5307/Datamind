@@ -138,45 +138,62 @@ def write_evaluation_reports(
             md_lines.append("")
 
     if exp_c is not None:
+        def _fmt_rate(val: float | None) -> str:
+            return "N/A" if val is None else f"{val:.4f}"
+
         (out_dir / "experiment_c.json").write_text(
             json.dumps(exp_c, indent=2, default=str), encoding="utf-8"
         )
         with (out_dir / "experiment_c.csv").open("w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(
-                f, fieldnames=["mutation_type", "total", "executed", "crashed", "detected", "detection_rate"]
+                f,
+                fieldnames=[
+                    "mutation_type",
+                    "total",
+                    "executed",
+                    "crashed",
+                    "skipped",
+                    "detected",
+                    "detection_rate",
+                ],
             )
             writer.writeheader()
-            writer.writerows(exp_c["by_mutation_type"])
+            for row in exp_c["by_mutation_type"]:
+                writer.writerow(
+                    {
+                        **row,
+                        "detection_rate": _fmt_rate(row["detection_rate"]),
+                    }
+                )
 
         md_lines.extend(
             [
                 "## Experiment C: Controlled Fault Injection",
                 f"- Clean runs tested: `{exp_c['clean_runs_tested']}`",
                 f"- Total mutations: `{exp_c['total_mutations']}`",
-                f"- Executed mutations: `{exp_c['executed_total']}`",
-                f"- Crashed (not verified): `{exp_c['crashed_total']}`",
-                f"- Detected (over executed): `{exp_c['detected_total']}/{exp_c['executed_total']}` (`{exp_c['overall_detection_rate']:.4f}`)",
+                f"- Executed: `{exp_c['executed_total']}` | Crashed (not verified): `{exp_c['crashed_total']}` | Skipped: `{exp_c.get('skipped_total', 0)}`",
+                f"- Detected (over executed): `{exp_c['detected_total']}/{exp_c['executed_total']}` (`{_fmt_rate(exp_c['overall_detection_rate'])}`)",
                 f"- Undetected count: `{len(exp_c['undetected_mutations'])}`",
                 "",
-                "| Mutation Type | Total | Executed | Crashed (not verified) | Detected | Detection Rate |",
-                "| --- | ---: | ---: | ---: | ---: | ---: |",
+                "| Mutation Type | Total | Executed | Crashed (not verified) | Skipped | Detected | Detection Rate |",
+                "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
             ]
         )
         for row in exp_c["by_mutation_type"]:
             md_lines.append(
-                f"| {row['mutation_type']} | {row['total']} | {row['executed']} | {row['crashed']} | {row['detected']} | {row['detection_rate']:.4f} |"
+                f"| {row['mutation_type']} | {row['total']} | {row['executed']} | {row['crashed']} | {row.get('skipped', 0)} | {row['detected']} | {_fmt_rate(row['detection_rate'])} |"
             )
         md_lines.append("")
 
         md_lines.extend(
             [
-                "| Category | Total | Executed | Crashed (not verified) | Detected | Detection Rate |",
-                "| --- | ---: | ---: | ---: | ---: | ---: |",
+                "| Category | Total | Executed | Crashed (not verified) | Skipped | Detected | Detection Rate |",
+                "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
             ]
         )
         for row in exp_c["by_category"]:
             md_lines.append(
-                f"| {row['category']} | {row['total']} | {row['executed']} | {row['crashed']} | {row['detected']} | {row['detection_rate']:.4f} |"
+                f"| {row['category']} | {row['total']} | {row['executed']} | {row['crashed']} | {row.get('skipped', 0)} | {row['detected']} | {_fmt_rate(row['detection_rate'])} |"
             )
         md_lines.append("")
 

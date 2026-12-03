@@ -207,6 +207,19 @@ def run_experiment_c(
     ]
 
     records: list[dict[str, Any]] = []
+    skipped_by_mutation: dict[str, int] = {}
+    skipped_by_category: dict[str, int] = {}
+    all_mutation_types = [
+        "answer_plus_1pct",
+        "answer_plus_10pct",
+        "answer_digit_swap",
+        "result_plus_1pct",
+        "result_plus_10pct",
+        "sql_swap_agg",
+        "sql_drop_where",
+        "sql_change_filter_col",
+        "sql_change_groupby_col",
+    ]
 
     for r in clean_runs:
         qid = r["question_id"]
@@ -229,6 +242,8 @@ def run_experiment_c(
             ("answer_digit_swap", mutate_answer_digit_swap(orig_ans)),
         ):
             if mut_ans is None:
+                skipped_by_mutation[m_type] = skipped_by_mutation.get(m_type, 0) + 1
+                skipped_by_category[cat] = skipped_by_category.get(cat, 0) + 1
                 continue
             v_status = _verify_mutated(mut_ans, orig_rows, df, spec_dict)
             records.append(
@@ -249,6 +264,8 @@ def run_experiment_c(
             ("result_plus_10pct", mutate_result_scale(orig_rows, 1.10)),
         ):
             if mut_rows is None:
+                skipped_by_mutation[m_type] = skipped_by_mutation.get(m_type, 0) + 1
+                skipped_by_category[cat] = skipped_by_category.get(cat, 0) + 1
                 continue
             v_status = _verify_mutated(orig_ans, mut_rows, df, spec_dict)
             records.append(
@@ -271,6 +288,8 @@ def run_experiment_c(
             ("sql_change_groupby_col", mutate_sql_change_groupby_col(orig_sql, schema_cols)),
         ):
             if mut_sql is None or mut_sql == orig_sql:
+                skipped_by_mutation[m_type] = skipped_by_mutation.get(m_type, 0) + 1
+                skipped_by_category[cat] = skipped_by_category.get(cat, 0) + 1
                 continue
             try:
                 exec_res = run_sql_on_dataset_bytes(
@@ -299,23 +318,50 @@ def run_experiment_c(
                 }
             )
 
-    by_mutation: dict[str, dict[str, Any]] = {}
+    by_mutation: dict[str, dict[str, Any]] = {
+        mt: {
+            "mutation_type": mt,
+            "total": skipped_by_mutation.get(mt, 0),
+            "executed": 0,
+            "crashed": 0,
+            "skipped": skipped_by_mutation.get(mt, 0),
+            "detected": 0,
+            "detection_rate": None,
+        }
+        for mt in all_mutation_types
+    }
     by_category: dict[str, dict[str, Any]] = {}
+    for cat, sk_cnt in skipped_by_category.items():
+        by_category[cat] = {
+            "category": cat,
+            "total": sk_cnt,
+            "executed": 0,
+            "crashed": 0,
+            "skipped": sk_cnt,
+            "detected": 0,
+            "detection_rate": None,
+        }
+
     undetected: list[dict[str, Any]] = []
     crashed_list: list[dict[str, Any]] = []
 
     for rec in records:
         mt = rec["mutation_type"]
-        mb = by_mutation.setdefault(
-            mt,
-            {"mutation_type": mt, "total": 0, "executed": 0, "crashed": 0, "detected": 0, "detection_rate": 0.0},
-        )
+        mb = by_mutation[mt]
         mb["total"] += 1
 
         cat = rec["category"]
         cb = by_category.setdefault(
             cat,
-            {"category": cat, "total": 0, "executed": 0, "crashed": 0, "detected": 0, "detection_rate": 0.0},
+            {
+                "category": cat,
+                "total": 0,
+                "executed": 0,
+                "crashed": 0,
+                "skipped": 0,
+                "detected": 0,
+                "detection_rate": None,
+            },
         )
         cb["total"] += 1
 
@@ -333,19 +379,21 @@ def run_experiment_c(
                 undetected.append(rec)
 
     for b in list(by_mutation.values()) + list(by_category.values()):
-        b["detection_rate"] = round(b["detected"] / b["executed"], 4) if b["executed"] else 0.0
+        b["detection_rate"] = round(b["detected"] / b["executed"], 4) if b["executed"] > 0 else None
 
-    total = len(records)
     crashed_total = len(crashed_list)
-    executed_total = total - crashed_total
+    skipped_total = sum(skipped_by_mutation.values())
+    executed_total = len(records) - crashed_total
+    total = len(records) + skipped_total
     detected_total = sum(1 for r in records if not r["crashed"] and r["detected"])
     return {
         "clean_runs_tested": len(clean_runs),
         "total_mutations": total,
         "executed_total": executed_total,
         "crashed_total": crashed_total,
+        "skipped_total": skipped_total,
         "detected_total": detected_total,
-        "overall_detection_rate": round(detected_total / executed_total, 4) if executed_total else 0.0,
+        "overall_detection_rate": round(detected_total / executed_total, 4) if executed_total > 0 else None,
         "by_mutation_type": sorted(by_mutation.values(), key=lambda x: x["mutation_type"]),
         "by_category": sorted(by_category.values(), key=lambda x: x["category"]),
         "undetected_mutations": undetected,

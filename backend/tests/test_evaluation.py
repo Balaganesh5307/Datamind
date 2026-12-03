@@ -19,6 +19,7 @@ from app.evaluation.experiment_c import (
 from app.evaluation.experiments_ab import compute_experiment_a, compute_experiment_b
 from app.evaluation.judge import judge_answer_text, judge_result
 from app.evaluation.loader import load_questions
+from app.evaluation.report import write_evaluation_reports
 from app.validation import parse_stored_bytes
 
 
@@ -243,7 +244,7 @@ def test_dry_run_produces_identical_outputs(tmp_path: Path):
         assert (out1 / fname).read_text(encoding="utf-8") == (out2 / fname).read_text(encoding="utf-8")
 
 
-def test_experiment_c_excludes_crashed_from_detection_rate():
+def test_experiment_c_excludes_crashed_and_reports_none_when_executed_zero(tmp_path: Path):
     csv_bytes = b"region,sales\nNorth,100\nSouth,200\n"
     df = parse_stored_bytes("t.csv", csv_bytes)
     clean_run = {
@@ -256,6 +257,7 @@ def test_experiment_c_excludes_crashed_from_detection_rate():
         "answer_text": "Total is 100.",
         "result_json": {"rows": [{"total": 100}]},
         # Changing 'region' in WHERE to 'sales' compares numeric sales = 'North' -> DuckDB conversion error -> crashed
+        # No GROUP BY -> sql_change_groupby_col is skipped
         "generated_sql": "SELECT SUM(sales) AS total FROM t WHERE region = 'North'",
         "verification_json": {
             "checks": {
@@ -281,6 +283,24 @@ def test_experiment_c_excludes_crashed_from_detection_rate():
     by_mt = {m["mutation_type"]: m for m in res["by_mutation_type"]}
     assert by_mt["sql_change_filter_col"]["crashed"] == 1
     assert by_mt["sql_change_filter_col"]["executed"] == 0
-    assert by_mt["sql_change_filter_col"]["detection_rate"] == 0.0
+    assert by_mt["sql_change_filter_col"]["detection_rate"] is None
+
+    assert by_mt["sql_change_groupby_col"]["skipped"] == 1
+    assert by_mt["sql_change_groupby_col"]["executed"] == 0
+    assert by_mt["sql_change_groupby_col"]["detection_rate"] is None
+
     assert res["crashed_total"] == 1
+    assert res["skipped_total"] == 1
     assert res["crashed_mutations"][0]["verification_status"] == "crashed (not verified)"
+
+    out_dir = write_evaluation_reports(
+        out_dir=tmp_path / "rep",
+        metadata={"model_name": "test", "temperature": 0.1, "runs_per_question": 1},
+        runs=[clean_run],
+        exp_c=res,
+    )
+    csv_text = (out_dir / "experiment_c.csv").read_text(encoding="utf-8")
+    md_text = (out_dir / "results.md").read_text(encoding="utf-8")
+    assert "N/A" in csv_text
+    assert "| sql_change_filter_col | 1 | 0 | 1 | 0 | 0 | N/A |" in md_text
+    assert "| sql_change_groupby_col | 1 | 0 | 0 | 1 | 0 | N/A |" in md_text
