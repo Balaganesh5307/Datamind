@@ -54,7 +54,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && isPublicRoute) {
+  if (user && (isPublicRoute || pathname === "/")) {
     const datasetsUrl = request.nextUrl.clone();
     datasetsUrl.pathname = "/datasets";
     return NextResponse.redirect(datasetsUrl);
