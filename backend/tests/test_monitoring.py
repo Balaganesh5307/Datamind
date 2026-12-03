@@ -281,3 +281,43 @@ def test_service_keeps_alert_even_if_investigation_fails(monkeypatch):
     assert res["alert"] is not None
     assert res["alert"]["investigation_run_id"] is None
     assert len(fake_sb.store["alerts"]) == 1
+
+
+def test_monitor_on_avg_creates_alert_without_investigation():
+    rows = []
+    for m in range(1, 9):
+        rows.append({"order_date": f"2025-{m:02d}-01", "region": "North", "amount": 100.0})
+        rows.append({"order_date": f"2025-{m:02d}-28", "region": "South", "amount": 100.0})
+    rows.append({"order_date": "2025-09-01", "region": "North", "amount": 500.0})
+    rows.append({"order_date": "2025-09-30", "region": "South", "amount": 500.0})
+    df = pd.DataFrame(rows)
+
+    fake_sb = _FakeSupabase()
+    res = evaluate_monitor(
+        supabase=fake_sb,
+        user_id="user-1",
+        df=df,
+        dataset={"id": "ds-1", "name": "Sales"},
+        version={"id": "ver-avg", "version_no": 3},
+        monitor={
+            "id": "mon-avg",
+            "date_column": "order_date",
+            "granularity": "month",
+            "window_periods": 8,
+            "z_threshold": 3.5,
+            "min_pct_change": 10.0,
+        },
+        metric_row={
+            "id": "met-avg",
+            "name": "Avg Order",
+            "definition_json": {"aggregation": "avg", "column": "amount", "filters": []},
+        },
+        llm_client=None,
+    )
+    assert res["alert"] is not None
+    assert res["alert"]["investigation_run_id"] is None
+    assert (
+        "Root-cause investigation is not available for avg metrics."
+        in res["alert"]["message"]
+    )
+    assert len(fake_sb.store["analysis_runs"]) == 0

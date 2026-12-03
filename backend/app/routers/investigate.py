@@ -109,6 +109,12 @@ async def investigate_change(
         column = body.column
         metric_name = f"{aggregation}({column or '*'})"
 
+    if aggregation not in ("sum", "count"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Root-cause investigation supports sum and count metrics only; this metric uses {aggregation}.",
+        )
+
     raw_bytes = supabase.storage.from_(settings.supabase_storage_bucket).download(
         version["storage_path"]
     )

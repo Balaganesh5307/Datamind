@@ -112,9 +112,14 @@ export function InvestigatePanel({
     listMetrics(datasetId)
       .then((items) => {
         setMetrics(items);
-        if (items.length > 0) {
-          setSelectedMetricKey(items[0].name);
-          const dc = items[0].definition_json.date_column;
+        const firstAdditive = items.find(
+          (m) =>
+            m.definition_json.aggregation === "sum" ||
+            m.definition_json.aggregation === "count"
+        );
+        if (firstAdditive) {
+          setSelectedMetricKey(firstAdditive.name);
+          const dc = firstAdditive.definition_json.date_column;
           if (dc) {
             setDateColumn(dc);
             const p = computeDefaultPeriods(dateBounds[dc]);
@@ -216,11 +221,26 @@ export function InvestigatePanel({
                   onChange={(e) => setSelectedMetricKey(e.target.value)}
                   className="flex h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs"
                 >
-                  {metrics.map((m) => (
-                    <option key={m.id} value={m.name}>
-                      {m.name} ({m.definition_json.aggregation})
-                    </option>
-                  ))}
+                  {metrics.map((m) => {
+                    const isAdditive =
+                      m.definition_json.aggregation === "sum" ||
+                      m.definition_json.aggregation === "count";
+                    return (
+                      <option
+                        key={m.id}
+                        value={m.name}
+                        disabled={!isAdditive}
+                        title={
+                          !isAdditive
+                            ? `Root-cause investigation supports sum and count metrics only; this metric uses ${m.definition_json.aggregation}.`
+                            : undefined
+                        }
+                      >
+                        {m.name} ({m.definition_json.aggregation})
+                        {!isAdditive ? " — unsupported" : ""}
+                      </option>
+                    );
+                  })}
                   <option value="__custom__">Custom (aggregation + column)</option>
                 </select>
               </div>
@@ -242,10 +262,34 @@ export function InvestigatePanel({
                     >
                       <option value="sum">sum</option>
                       <option value="count">count</option>
-                      <option value="count_distinct">count_distinct</option>
-                      <option value="avg">avg</option>
-                      <option value="min">min</option>
-                      <option value="max">max</option>
+                      <option
+                        value="count_distinct"
+                        disabled
+                        title="Root-cause investigation supports sum and count metrics only."
+                      >
+                        count_distinct (unsupported)
+                      </option>
+                      <option
+                        value="avg"
+                        disabled
+                        title="Root-cause investigation supports sum and count metrics only."
+                      >
+                        avg (unsupported)
+                      </option>
+                      <option
+                        value="min"
+                        disabled
+                        title="Root-cause investigation supports sum and count metrics only."
+                      >
+                        min (unsupported)
+                      </option>
+                      <option
+                        value="max"
+                        disabled
+                        title="Root-cause investigation supports sum and count metrics only."
+                      >
+                        max (unsupported)
+                      </option>
                     </select>
                   </div>
                   <div className="space-y-1">

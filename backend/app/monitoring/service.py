@@ -249,24 +249,33 @@ def evaluate_monitor(
         return {"detection": detection, "alert": existing_resp.data[0], "idempotent": True}
 
     investigation_run_id: str | None = None
-    try:
-        investigation_run_id = _run_linked_investigation(
-            supabase=supabase,
-            user_id=user_id,
-            dataset=dataset,
-            version=version,
-            df=df,
-            metric_row=metric_row,
-            monitor=monitor,
-            detection=detection,
-            llm_client=llm_client,
+    agg = def_json.get("aggregation", "")
+    non_additive_note = ""
+    if agg not in ("sum", "count"):
+        non_additive_note = (
+            f" Root-cause investigation is not available for {agg} metrics."
         )
-    except Exception as exc:
-        # Investigation failure must never lose the alert
-        logger.warning("Linked investigation failed for monitor %s: %s", monitor["id"], exc)
+    else:
+        try:
+            investigation_run_id = _run_linked_investigation(
+                supabase=supabase,
+                user_id=user_id,
+                dataset=dataset,
+                version=version,
+                df=df,
+                metric_row=metric_row,
+                monitor=monitor,
+                detection=detection,
+                llm_client=llm_client,
+            )
+        except Exception as exc:
+            # Investigation failure must never lose the alert
+            logger.warning("Linked investigation failed for monitor %s: %s", monitor["id"], exc)
 
     latest = detection["latest_period"]
     message = build_alert_message(metric_row["name"], monitor["granularity"], detection)
+    if non_additive_note:
+        message = f"{message}{non_additive_note}"
 
     alert_payload = {
         "monitor_id": monitor["id"],

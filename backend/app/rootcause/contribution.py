@@ -69,6 +69,10 @@ def compute_contribution_analysis(
     previous_end: str,
 ) -> dict[str, Any]:
     """Run deterministic period-over-period contribution analysis across candidate dimensions."""
+    if aggregation not in ("sum", "count"):
+        raise ValueError(
+            f"Root-cause investigation supports sum and count metrics only; this metric uses {aggregation}."
+        )
     if date_column not in df.columns:
         raise ValueError(f"Date column '{date_column}' does not exist in dataset.")
     if aggregation != "count" and (not column or column not in df.columns):

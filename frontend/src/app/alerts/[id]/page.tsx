@@ -237,7 +237,7 @@ function AlertDetailContent() {
               </CardContent>
             </Card>
 
-            {run && (
+            {run ? (
               <Card>
                 <CardHeader>
                   <div className="flex items-center justify-between gap-2">
@@ -297,7 +297,14 @@ function AlertDetailContent() {
                   <VerificationPanel run={run} />
                 </CardContent>
               </Card>
-            )}
+            ) : detail.metric &&
+              detail.metric.definition_json.aggregation !== "sum" &&
+              detail.metric.definition_json.aggregation !== "count" ? (
+              <Alert>
+                Root-cause investigation is not available for{" "}
+                {detail.metric.definition_json.aggregation} metrics.
+              </Alert>
+            ) : null}
           </>
         ) : null}
       </main>

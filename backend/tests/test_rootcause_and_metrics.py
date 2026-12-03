@@ -27,8 +27,12 @@ Expected headline:
 import pandas as pd
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
+from app.auth import AuthenticatedUser, get_current_user
+from app.config import Settings, get_settings
 from app.llm.client import FakeLLMClient
+from app.main import app
 from app.metrics import MetricDefinitionJson, validate_metric_columns_against_schema
 from app.rootcause.contribution import compute_contribution_analysis
 from app.rootcause.narrate import STANDING_NOTE, narrate_contribution_analysis
@@ -85,21 +89,63 @@ def test_contribution_hand_computed_fixture():
     assert region_vals["North"]["delta"] == 20.0
 
 
-def test_contribution_invariant_failure_on_non_additive_avg():
-    df = _sample_df()
-    res = compute_contribution_analysis(
-        df=df,
-        metric_name="avg(amount)",
-        aggregation="avg",
-        column="amount",
-        filters=[],
-        date_column="order_date",
-        current_start="2026-02-01",
-        current_end="2026-02-28",
-        previous_start="2026-01-01",
-        previous_end="2026-01-31",
-    )
-    assert res["invariant_passed"] is False
+@pytest.mark.parametrize("agg", ["avg", "min", "max", "count_distinct"])
+def test_investigate_endpoint_rejects_non_additive_metrics(monkeypatch, agg: str):
+    class FakeQuery:
+        def __init__(self, table_name: str):
+            self.table_name = table_name
+
+        def select(self, *args, **kwargs):
+            return self
+
+        def eq(self, *args, **kwargs):
+            return self
+
+        def order(self, *args, **kwargs):
+            return self
+
+        def limit(self, *args, **kwargs):
+            return self
+
+        def execute(self):
+            class Resp:
+                def __init__(self, data):
+                    self.data = data
+
+            if self.table_name == "datasets":
+                return Resp([{"id": "ds-1", "name": "Sales", "user_id": "user-1"}])
+            if self.table_name == "dataset_versions":
+                return Resp([{"id": "ver-1", "dataset_id": "ds-1", "version_no": 1, "storage_path": "u/d/1/s.csv"}])
+            return Resp([])
+
+    class FakeSupabase:
+        def table(self, name: str):
+            return FakeQuery(name)
+
+    monkeypatch.setattr("app.routers.investigate.get_user_supabase_client", lambda token, s: FakeSupabase())
+    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(id="user-1", email="u@example.com", access_token="tok")
+    app.dependency_overrides[get_settings] = lambda: Settings(supabase_url="https://example.supabase.co", supabase_anon_key="anon")
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/datasets/ds-1/investigate",
+            json={
+                "aggregation": agg,
+                "column": "amount",
+                "date_column": "order_date",
+                "current_start": "2026-02-01",
+                "current_end": "2026-02-28",
+                "previous_start": "2026-01-01",
+                "previous_end": "2026-01-31",
+            },
+        )
+        assert resp.status_code == 400
+        assert (
+            resp.json()["detail"]
+            == f"Root-cause investigation supports sum and count metrics only; this metric uses {agg}."
+        )
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_contribution_previous_zero_empty_period_and_null_dimension():
