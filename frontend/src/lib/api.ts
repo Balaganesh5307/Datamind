@@ -88,6 +88,39 @@ export interface QualityReportResponse {
   report: QualityReport;
 }
 
+export interface ChartSuggestion {
+  type: "bar" | "line" | "none";
+  x_key?: string;
+  y_key?: string;
+}
+
+export interface AnalysisResultPayload {
+  columns: string[];
+  rows: Record<string, string | number | boolean | null>[];
+  row_count: number;
+  truncated: boolean;
+  chart?: ChartSuggestion;
+}
+
+export interface AnalysisRun {
+  id: string;
+  conversation_id: string;
+  question: string;
+  generated_sql: string | null;
+  result_json: AnalysisResultPayload | null;
+  answer_text: string | null;
+  error: string | null;
+  duration_ms: number | null;
+  created_at: string;
+}
+
+export interface ConversationItem {
+  id: string;
+  user_id: string;
+  dataset_version_id: string;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -229,4 +262,48 @@ export async function recomputeDatasetQuality(
     headers: { Authorization: `Bearer ${token}` },
   });
   return handleResponse<QualityReportResponse>(res);
+}
+
+export async function createConversation(datasetId: string): Promise<{
+  conversation: ConversationItem;
+  dataset: { id: string; name: string };
+  version: DatasetVersion;
+}> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/conversations`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ dataset_id: datasetId }),
+  });
+  return handleResponse(res);
+}
+
+export async function askConversationQuestion(
+  conversationId: string,
+  question: string
+): Promise<AnalysisRun> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/conversations/${conversationId}/ask`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ question }),
+  });
+  const data = await handleResponse<{ run: AnalysisRun }>(res);
+  return data.run;
+}
+
+export async function listConversationRuns(
+  conversationId: string
+): Promise<{ conversation: ConversationItem; runs: AnalysisRun[] }> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/conversations/${conversationId}/runs`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return handleResponse(res);
 }

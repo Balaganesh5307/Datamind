@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, Pencil, Upload, X } from "lucide-react";
+import { ArrowLeft, Check, Pencil, Sparkles, Upload, X } from "lucide-react";
 import { DataQualityTab } from "@/components/DataQualityTab";
 import { Navbar } from "@/components/Navbar";
 import { Alert } from "@/components/ui/alert";
@@ -187,7 +187,13 @@ function DatasetDetailContent() {
           </div>
 
           {detail && (
-            <div>
+            <div className="flex items-center gap-2">
+              <Link href={`/datasets/${datasetId}/analyst`}>
+                <Button variant="outline">
+                  <Sparkles className="h-4 w-4" />
+                  <span>AI Analyst</span>
+                </Button>
+              </Link>
               <input
                 ref={versionInputRef}
                 type="file"
