@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
+from app.routers.conversations import router as conversations_router
 from app.routers.datasets import router as datasets_router
 from app.routers.quality import router as quality_router
 
@@ -24,6 +25,7 @@ app.add_middleware(
 
 app.include_router(datasets_router)
 app.include_router(quality_router)
+app.include_router(conversations_router)
 
 
 @app.exception_handler(Exception)
