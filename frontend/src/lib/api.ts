@@ -109,6 +109,30 @@ export interface AnalysisRun {
   generated_sql: string | null;
   result_json: AnalysisResultPayload | null;
   answer_text: string | null;
+  verification_status: "verified" | "partially_verified" | "failed" | null;
+  verification_json: {
+    status?: string;
+    error?: string;
+    checks?: Record<string, any>;
+    uncertainty_notes?: string[];
+  } | null;
+  evidence_json: {
+    execution_id?: string;
+    dataset_name?: string;
+    dataset_version?: number;
+    tables?: string[];
+    columns_used?: string[];
+    aggregate_operations?: string[];
+    filters?: string[];
+    group_by?: string[];
+    date_range?: string[] | null;
+    formula_description?: string;
+    result_summary?: {
+      columns: string[];
+      row_count: number;
+      truncated: boolean;
+    };
+  } | null;
   error: string | null;
   duration_ms: number | null;
   created_at: string;
@@ -303,6 +327,29 @@ export async function listConversationRuns(
 ): Promise<{ conversation: ConversationItem; runs: AnalysisRun[] }> {
   const token = await getAccessToken();
   const res = await apiFetch(`${API_URL}/conversations/${conversationId}/runs`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return handleResponse(res);
+}
+
+export async function listDatasetRuns(
+  datasetId: string
+): Promise<{ dataset: DatasetItem; runs: AnalysisRun[] }> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/datasets/${datasetId}/runs`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return handleResponse(res);
+}
+
+export async function getRunDetail(runId: string): Promise<{
+  run: AnalysisRun;
+  conversation: ConversationItem;
+  dataset: { id: string; name: string } | null;
+  version: { id: string; dataset_id: string; version_no: number; created_at: string } | null;
+}> {
+  const token = await getAccessToken();
+  const res = await apiFetch(`${API_URL}/runs/${runId}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   return handleResponse(res);

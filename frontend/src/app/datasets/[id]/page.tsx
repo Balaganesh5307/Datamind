@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, Pencil, Sparkles, Upload, X } from "lucide-react";
+import { ArrowLeft, Check, History, Pencil, Sparkles, Upload, X } from "lucide-react";
 import { DataQualityTab } from "@/components/DataQualityTab";
 import { Navbar } from "@/components/Navbar";
 import { Alert } from "@/components/ui/alert";
@@ -192,6 +192,12 @@ function DatasetDetailContent() {
                 <Button variant="outline">
                   <Sparkles className="h-4 w-4" />
                   <span>AI Analyst</span>
+                </Button>
+              </Link>
+              <Link href={`/datasets/${datasetId}/history`}>
+                <Button variant="outline">
+                  <History className="h-4 w-4" />
+                  <span>Audit History</span>
                 </Button>
               </Link>
               <input

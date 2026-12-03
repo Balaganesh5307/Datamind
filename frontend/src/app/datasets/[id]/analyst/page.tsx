@@ -7,12 +7,17 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronRight,
+  History,
   Send,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { AnalystChart } from "@/components/AnalystChart";
 import { Navbar } from "@/components/Navbar";
+import {
+  VerificationBadge,
+  VerificationPanel,
+} from "@/components/VerificationPanel";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,6 +70,7 @@ function RunCard({ run }: { run: AnalysisRun }) {
               <CardTitle className="text-sm font-semibold">
                 AI Analyst
               </CardTitle>
+              <VerificationBadge status={run.verification_status} />
             </div>
             {run.duration_ms !== null && (
               <Badge variant="outline">{run.duration_ms} ms</Badge>
@@ -82,6 +88,9 @@ function RunCard({ run }: { run: AnalysisRun }) {
               {run.answer_text}
             </p>
           )}
+
+          {/* Verification, Evidence & Uncertainty */}
+          <VerificationPanel run={run} />
 
           {/* Collapsible SQL Block */}
           {run.generated_sql && (
@@ -268,6 +277,13 @@ function AnalystContent() {
               )}
             </div>
           </div>
+
+          <Link href={`/datasets/${datasetId}/history`}>
+            <Button variant="outline" size="sm">
+              <History className="h-4 w-4" />
+              <span>Audit History</span>
+            </Button>
+          </Link>
         </div>
 
         {/* Privacy Notice (NFR-4) */}
